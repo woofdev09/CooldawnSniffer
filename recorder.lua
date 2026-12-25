@@ -1,9 +1,11 @@
 local api = require("api")
 local UI = require("CooldawnSniffer/ui")
+local Tracker = require("CooldawnSniffer/tracker")
 
 -- Diagnostic recorder. While on, it writes down everything the client tells an
 -- addon that might give away a mount skill: mana and health changes, buffs
--- coming and going, cast and combat events. Saved to PATH.
+-- coming and going, cast and combat events. While gliding also the speed, the
+-- rider's modifiers and what the glider item says. Saved to PATH.
 
 local Recorder = {}
 
@@ -15,16 +17,19 @@ local EVENTS = {
     "SPELLCAST_START", "SPELLCAST_STOP", "SPELLCAST_SUCCEEDED",
     "DYNAMIC_ACTION_EXECUTE", "DYNAMIC_ACTION_BAR_SHOW", "DYNAMIC_ACTION_BAR_HIDE",
     "COMBAT_MSG", "COMBAT_TEXT",
+    "SKILL_CHANGED", "SET_UI_MESSAGE", "UPDATE_BINDINGS", "UNIT_EQUIPMENT_CHANGED", "BAG_UPDATE",
 }
 local UNITS = { "playerpet", "player" }
 
 Recorder.on = false
+Recorder.version = "?"     -- set by main.lua
 
 local driver
 local lines = {}
 local startedAt, saveAcc, dirty = 0, 0, false
 local last = {}
 local mount, playerName, petId
+local glider, spot, spotAt, modifiers
 
 local function now()
     return tonumber(api.Time:GetUiMsec()) or 0
@@ -86,15 +91,53 @@ end
 
 local function onEvent(event, ...)
     if not Recorder.on then return end
-    local args, mine = {}, event ~= "COMBAT_MSG" and event ~= "COMBAT_TEXT"
+    local args, mine = {}, glider or (event ~= "COMBAT_MSG" and event ~= "COMBAT_TEXT")
     for i = 1, 16 do
         local v = ({ ... })[i]
         args[i] = type(v) == "table" and "{" .. flat(v) .. "}" or text(v)
-        -- Combat is busy: keep only lines that name the player or the mount.
+        -- Combat is busy: keep only lines that name the player or the mount. In the
+        -- air keep everything, as it is not known what a glider skill looks like.
         if v ~= nil and (v == playerName or v == mount or text(v) == petId) then mine = true end
     end
     while args[#args] == "nil" do args[#args] = nil end
     if mine then add("EVENT " .. event .. " | " .. table.concat(args, " | ")) end
+end
+
+-- Some glider skills leave no buff; a jump in speed may still show.
+local function pollGlide()
+    if Tracker.glider ~= glider then
+        glider, spot, spotAt, modifiers = Tracker.glider, nil, nil, nil
+        add("GLIDER " .. text(glider))
+        for slot = 1, glider and 30 or 0 do
+            local info = ask(function() return api.Equipment:GetEquippedItemTooltipInfo(slot) end)
+            local line = type(info) == "table" and flat(info) or ""
+            if string.find(string.lower(line), "glid") or string.find(line, "[Ww]ing") then
+                add("  slot " .. slot .. " " .. line)
+                for k, v in pairs(info) do
+                    if type(v) == "table" then add("    " .. text(k) .. ": " .. flat(v)) end
+                end
+            end
+        end
+    end
+    if not glider then return end
+    local t = now()
+    if not spotAt or t - spotAt >= 200 then
+        local at = ask(function() return { api.Unit:UnitWorldPosition("player") } end)
+        if at and tonumber(at[1]) and tonumber(at[2]) and tonumber(at[3]) then
+            if spot then
+                local dx, dy, dz, s = at[1] - spot[1], at[2] - spot[2], at[3] - spot[3], (t - spotAt) / 1000
+                add(string.format("glide speed %.1f up %.1f", math.sqrt(dx * dx + dy * dy) / s, dz / s))
+            end
+            spot = at
+        end
+        spotAt = t
+        local mods = ask(function() return api.Unit:UnitModifierInfo("player") end)
+        mods = mods ~= nil and flat(mods) or nil
+        if mods ~= modifiers then
+            modifiers = mods
+            add("glide modifiers " .. text(mods))
+        end
+    end
 end
 
 local function poll()
@@ -137,10 +180,11 @@ end
 
 function Recorder.Start()
     if Recorder.on then return end
-    lines, last, mount, petId = {}, {}, nil, nil
+    lines, last, mount, petId, glider = {}, {}, nil, nil, nil
     startedAt, saveAcc = now(), 0
     playerName = ask(function() return api.Unit:UnitName("player") end)
     Recorder.on = true
+    add("VERSION " .. Recorder.version)
     if not driver then
         driver = api.Interface:CreateEmptyWindow("cdsniffer_recorder")
         driver:SetExtent(1, 1)
@@ -156,7 +200,7 @@ function Recorder.Start()
         end
         driver:Show(true)
     end
-    api.Log:Info("[CooldawnSniffer] recording - use your mount skills one at a time.")
+    api.Log:Info("[CooldawnSniffer] recording - use your mount or glider skills one at a time.")
 end
 
 function Recorder.Stop()
@@ -175,8 +219,10 @@ end
 -- Every frame, so a quick dip in mana is not missed.
 function Recorder.Tick(dt)
     if not Recorder.on then return end
-    local ok, err = pcall(poll)
-    if not ok then add("poll error " .. text(err)) end
+    for _, fn in ipairs({ poll, pollGlide }) do
+        local ok, err = pcall(fn)
+        if not ok then add("poll error " .. text(err)) end
+    end
     saveAcc = saveAcc + dt
     if saveAcc >= SAVE_MS then save() end
 end

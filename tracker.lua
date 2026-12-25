@@ -21,6 +21,11 @@ local Store = require("CooldawnSniffer/store")
 --     a skill costs the RIDER mana as well and the second charge does not, which
 --     marks it as a follow-up. The follow-up also tells that skill from its other
 --     411 one.
+--
+-- Gliders: while gliding the rider carries a buff named after the glider, which
+-- stands in for the mount. Its skills cost no mana, so they are only recognised by
+-- the buff some of them put on the rider. Songs and the like would look the same;
+-- buffs that have turned up outside of gliding are therefore not taken for skills.
 
 local Tracker = {}
 
@@ -35,6 +40,7 @@ local COST_SLACK = 8       -- the same skill has read 7 points apart between use
 local BUFF_BEFORE_MS = 500 -- a buff this long before a drop,
 local BUFF_AFTER_MS = 1000 -- or this long after it, belongs to the same skill
 local LATE_MS = 300        -- a buff trailing by more than this is a side effect
+local GLIDE_CONFIRM_MS = 300 -- landing sets off buffs too: still gliding by then?
 local FOLLOW_MS = 1200     -- a follow-up charge comes within this
 local SETTLE_MS = 1250     -- by now everything about a drop is known
 local RIDER_DIP = 20       -- rider mana lost at once when a skill is pressed
@@ -43,6 +49,12 @@ local RIDER_MS = 500       -- a rider buff has to be this close: the rider gets 
 
 Tracker.mount = nil        -- name of the mount that is out, if the client gives one
 
+Tracker.glider = nil       -- name of the glider in use
+
+local gliderNames = {}     -- buff id -> glider name, or false for other buffs
+local glideSince = nil
+local pending = {}         -- buffs that appeared while gliding: { at, id, path, glider }
+local seenOnFoot = {}      -- buff ids that have appeared while not gliding
 local uses = {}            -- id -> { start, last }
 local petLast = {}         -- id -> last time it was on the mount
 local riderLast = {}       -- the same for the player
@@ -78,6 +90,30 @@ local function buffName(id)
         return info.name
     end
     return "Buff " .. id
+end
+
+-- The glider this buff stands for, or false. They all wear an item's icon, most of
+-- them the same one. Upgraded gliders have a buff per flight mode ("Enhanced Ezi's
+-- Glider: Speed"), which is all one glider.
+local function gliderName(id, path)
+    if gliderNames[id] ~= nil then return gliderNames[id] end
+    path = string.lower(path or "")
+    local name = false
+    if string.find(path, "/icon_item_", 1, true) and not string.find(path, "/quest/", 1, true) then
+        local full = buffName(id)
+        if full == "Buff " .. id then return false end
+        if string.find(path, "/icon_item_0343.", 1, true)
+            or ((string.find(full, "Glider") or string.find(full, "Wings")) and not string.find(full, "^Preparing")) then
+            name = string.find(full, "^Enhanced ") and string.gsub(full, ":.*$", "") or full
+        end
+    end
+    gliderNames[id] = name
+    return name
+end
+
+-- What the player is on: the glider in use, or else the mount that is out.
+function Tracker.Current()
+    return Tracker.glider or Tracker.mount
 end
 
 local function petName()
@@ -249,7 +285,19 @@ local function onDrop(cost, pressed, now, abilities)
     end
 end
 
--- hooks.onUse(ability, mount): a listed ability was used with a mount out.
+-- New glider skills, once it is clear that landing did not set the buff off.
+local function settleGlide(now, hooks)
+    while pending[1] and now - pending[1].at >= GLIDE_CONFIRM_MS do
+        local p = table.remove(pending, 1)
+        if Tracker.glider == p.glider then
+            local a = hooks.onNew({ id = p.id, name = buffName(p.id), path = p.path, mount = p.glider })
+            uses[a.id] = { start = p.at, last = now }
+            hooks.onNote("DECIDED glider skill, buff " .. p.id)
+        end
+    end
+end
+
+-- hooks.onUse(ability, mount): a listed ability was used with a mount out or on a glider.
 -- hooks.onCost(ability, drop, byCost): what a buff ability turned out to cost;
 -- byCost if it should be recognised by that as well.
 -- hooks.onBuff(ability, buff, byCost): an ability known by cost turned out to have
@@ -261,6 +309,15 @@ function Tracker.Scan(now, abilities, hooks)
     Tracker.mount = petName()
     local pet = readBuffs("playerpet")
     local player = readBuffs("player")
+
+    local glider = nil
+    for id, path in pairs(player) do
+        glider = glider or gliderName(id, path) or nil
+    end
+    if glider ~= Tracker.glider then
+        Tracker.glider = glider
+        glideSince = now
+    end
 
     local okId, unit = pcall(function() return api.Unit:GetUnitId("playerpet") end)
     if not okId then unit = nil end
@@ -282,7 +339,7 @@ function Tracker.Scan(now, abilities, hooks)
                 use = { start = now }
                 uses[a.id] = use
                 marks[#marks + 1] = { at = now, ability = a, rider = false }
-                if Tracker.mount then hooks.onUse(a, Tracker.mount) end
+                if Tracker.Current() then hooks.onUse(a, Tracker.Current()) end
             end
             use.last = now
         end
@@ -293,13 +350,23 @@ function Tracker.Scan(now, abilities, hooks)
         for id, path in pairs(buffs) do
             local last = lastSeen[id]
             lastSeen[id] = now
-            if settled and not known[id] and (not last or now - last > GAP_MS) then
+            local appeared = not last or now - last > GAP_MS
+            if settled and not known[id] and appeared then
                 marks[#marks + 1] = { at = now, id = id, path = path or nil, rider = rider }
+            end
+            if rider and appeared and not gliderName(id, path) then
+                if not glider then
+                    seenOnFoot[id] = true
+                elseif not known[id] and not seenOnFoot[id] and now - glideSince >= SUMMON_GRACE_MS then
+                    pending[#pending + 1] = { at = now, id = id, path = path or nil, glider = glider }
+                end
             end
         end
     end
     watch(pet, petLast, false)
     watch(player, riderLast, true)
+
+    settleGlide(now, hooks)
 
     local pressed = riderPressed(now)
     local cost = readDrop()

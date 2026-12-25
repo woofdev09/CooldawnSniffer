@@ -10,8 +10,8 @@ local MichaelClient = require("CooldawnSniffer/michael_client")
 local CooldawnSniffer = {
     name = "CooldawnSniffer",
     author = "Woof",
-    desc = "Put mount cooldown icons anywhere on screen",
-    version = "1.7.0",
+    desc = "Put mount and glider cooldown icons anywhere on screen",
+    version = "1.8.0",
 }
 
 local SCAN_MS = 100
@@ -49,6 +49,7 @@ function hooks.onBuff(ability, buff, byCost)
 end
 
 hooks.onNote = Recorder.Note
+Recorder.version = CooldawnSniffer.version
 
 function hooks.onNew(skill)
     local ability = Store.Add(skill)

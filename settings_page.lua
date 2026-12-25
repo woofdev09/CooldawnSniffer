@@ -256,7 +256,7 @@ local function build()
     end)
     showRecording()
 
-    local mounts = UI.SectionPanel(wnd, "cdsniffer_mounts", "Mounts", LEFT_W, LIST_H)
+    local mounts = UI.SectionPanel(wnd, "cdsniffer_mounts", "Mounts and gliders", LEFT_W, LIST_H)
     mounts:AddAnchor("TOPLEFT", wnd, 12, 44)
     for i = 1, ROWS do
         mountRows[i] = makeRow(mounts, "cdsniffer_mount" .. i, LEFT_W, 30 + (i - 1) * ROW_H, 80, function()
@@ -285,7 +285,7 @@ local function build()
         page = clampPage(page + delta, items)
         refresh()
     end)
-    emptyTip = UI.Text(list, "cdsniffer_tip", "Use this mount's skills and they show up here.", RIGHT_W - 16, 18)
+    emptyTip = UI.Text(list, "cdsniffer_tip", "Use its skills and they show up here.", RIGHT_W - 16, 18)
     emptyTip:AddAnchor("TOPLEFT", list, 8, 34)
 
     local edit = UI.SectionPanel(wnd, "cdsniffer_edit", "Selected ability", WIDTH - 24, EDIT_H)
@@ -373,8 +373,8 @@ function Page.Show(show)
     wnd:Show(show and true or false)
     deleting = nil
     if show then
-        if shownMount ~= Tracker.mount then
-            shownMount = Tracker.mount
+        if shownMount ~= Tracker.Current() then
+            shownMount = Tracker.Current()
             if shownMount then
                 mountPage, page, selected = 0, 0, nil
                 groupKey = "mount:" .. Store.Clean(shownMount)
@@ -398,11 +398,11 @@ end
 function Page.Tick(now)
     clock = now
     if not wnd or not wnd:IsVisible() then return end
-    if shownMount == Tracker.mount then
+    if shownMount == Tracker.Current() then
         refreshLive()
         return
     end
-    shownMount = Tracker.mount
+    shownMount = Tracker.Current()
     if shownMount then
         mountPage = 0
         chooseGroup("mount:" .. Store.Clean(shownMount))

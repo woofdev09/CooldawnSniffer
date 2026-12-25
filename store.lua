@@ -50,7 +50,7 @@ local ICONS = {
 -- SLOT's top-left corner in SCREEN pixels; nil means it has not been placed.
 -- Abilities with the same x/y share that slot, each in its own corner (1 to 4, see
 -- Spots); corner is nil while alone there. New ones take the first free corner, in
--- the order they were placed (seq). mounts lists the names of the mounts it was used from.
+-- the order they were placed (seq). mounts lists the names of the mounts and gliders it was used from.
 -- costs lists { mount, cost, follow } in mount mana, follow being a second charge
 -- shortly after. An ability with mana = true is recognised by that cost, because it
 -- leaves no buff or not always. New skills are added by
@@ -287,7 +287,7 @@ function Store.Add(new)
         Store.abilities[#Store.abilities + 1] = a
     end
     Store.AddMount(a, new.mount)
-    Store.SetCost(a, new.mount, new.cost, new.follow)
+    if new.cost then Store.SetCost(a, new.mount, new.cost, new.follow) end
     Store.Save()
     return a
 end
