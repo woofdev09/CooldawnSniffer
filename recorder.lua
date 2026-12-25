@@ -30,6 +30,7 @@ local startedAt, saveAcc, dirty = 0, 0, false
 local last = {}
 local mount, playerName, petId
 local glider, spot, spotAt, modifiers, stateAt
+local gliderSlot, skillId, seen
 
 local function now()
     return tonumber(api.Time:GetUiMsec()) or 0
@@ -104,6 +105,34 @@ local function onEvent(event, ...)
 end
 
 -- Some glider skills leave no buff; a jump in speed may still show.
+-- Logs a value the first time and whenever it changes.
+local function changed(label, value)
+    if type(value) == "table" then value = flat(value) end
+    value = text(value)
+    if seen[label] == value then return end
+    seen[label] = value
+    add(label .. ": " .. value)
+end
+
+-- What the glider's item and skill say, and what the target is suffering from.
+local function pollGliderSkill()
+    if gliderSlot then
+        changed("glider item", ask(function() return api.Equipment:GetEquippedItemTooltipInfo(gliderSlot) end))
+    end
+    if skillId then
+        changed("glider skill " .. text(skillId), ask(function() return api.Skill:GetSkillTooltip(skillId) end))
+    end
+    local ids = {}
+    for i = 1, tonumber(ask(function() return api.Unit:UnitDeBuffCount("target") end)) or 0 do
+        local debuff = ask(function() return api.Unit:UnitDeBuff("target", i) end)
+        if type(debuff) == "table" and debuff.buff_id then
+            ids[#ids + 1] = text(debuff.buff_id) .. " " .. buffName(debuff.buff_id)
+        end
+    end
+    table.sort(ids)
+    changed("target debuffs", table.concat(ids, ", "))
+end
+
 -- Finds the glider without the tracker, so that this still works if that fails.
 local function pollGlide()
     local found = nil
@@ -117,10 +146,14 @@ local function pollGlide()
     end
     if found ~= glider then
         glider, spot, spotAt, modifiers = found, nil, nil, nil
+        gliderSlot, skillId, seen = nil, nil, {}
         add("GLIDER " .. text(glider))
         for slot = 1, glider and 30 or 0 do
             local info = ask(function() return api.Equipment:GetEquippedItemTooltipInfo(slot) end)
             local line = type(info) == "table" and flat(info) or ""
+            if type(info) == "table" and info.category == "Glider" then
+                gliderSlot, skillId = slot, info.skillType
+            end
             if string.find(string.lower(line), "glid") or string.find(line, "[Ww]ing") then
                 add("  slot " .. slot .. " " .. line)
                 for k, v in pairs(info) do
@@ -141,6 +174,7 @@ local function pollGlide()
             spot = at
         end
         spotAt = t
+        pollGliderSkill()
         local mods = ask(function() return api.Unit:UnitModifierInfo("player") end)
         mods = mods ~= nil and flat(mods) or nil
         if mods ~= modifiers then
