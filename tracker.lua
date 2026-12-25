@@ -97,7 +97,8 @@ end
 -- Glider: Speed"), which is all one glider.
 local function gliderName(id, path)
     if gliderNames[id] ~= nil then return gliderNames[id] end
-    path = string.lower(path or "")
+    -- The game writes these paths with backslashes.
+    path = string.gsub(string.lower(path or ""), "\\", "/")
     local name = false
     if string.find(path, "/icon_item_", 1, true) and not string.find(path, "/quest/", 1, true) then
         local full = buffName(id)
@@ -120,7 +121,7 @@ function Tracker.Explain(id, path)
         local ok, v = pcall(fn)
         parts[#parts + 1] = label .. "=" .. (ok and tostring(v) or "ERROR " .. tostring(v))
     end
-    local low = string.lower(tostring(path))
+    local low = string.gsub(string.lower(tostring(path)), "\\", "/")
     try("cached", function() return gliderNames[id] end)
     try("name", function() return buffName(id) end)
     try("item", function() return string.find(low, "/icon_item_", 1, true) end)

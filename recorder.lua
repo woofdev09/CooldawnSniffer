@@ -110,6 +110,7 @@ local function pollGlide()
     for id, buff in pairs(last.player and last.player.buffs or {}) do
         if string.find(tostring(buff.path), "icon_item_0343") then found = buffName(id) end
     end
+    found = found or Tracker.glider
     if not stateAt or now() - stateAt >= 1000 then
         stateAt = now()
         add("tracker: " .. text(Tracker.State()))
