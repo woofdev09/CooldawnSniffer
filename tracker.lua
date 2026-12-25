@@ -111,6 +111,30 @@ local function gliderName(id, path)
     return name
 end
 
+-- For the recorder: what each step of the glider check makes of a buff, and what
+-- the last scan saw.
+local scans, scanBuffs = 0, 0
+function Tracker.Explain(id, path)
+    local parts = {}
+    local function try(label, fn)
+        local ok, v = pcall(fn)
+        parts[#parts + 1] = label .. "=" .. (ok and tostring(v) or "ERROR " .. tostring(v))
+    end
+    local low = string.lower(tostring(path))
+    try("cached", function() return gliderNames[id] end)
+    try("name", function() return buffName(id) end)
+    try("item", function() return string.find(low, "/icon_item_", 1, true) end)
+    try("quest", function() return string.find(low, "/quest/", 1, true) end)
+    try("0343", function() return string.find(low, "/icon_item_0343.", 1, true) end)
+    try("result", function() return gliderName(id, path) end)
+    return table.concat(parts, " ")
+end
+
+function Tracker.State()
+    return "scans " .. scans .. " player buffs " .. scanBuffs .. " glider " .. tostring(Tracker.glider)
+        .. " pending " .. #pending
+end
+
 -- What the player is on: the glider in use, or else the mount that is out.
 function Tracker.Current()
     return Tracker.glider or Tracker.mount
@@ -311,7 +335,9 @@ function Tracker.Scan(now, abilities, hooks)
     local player = readBuffs("player")
 
     local glider = nil
+    scans, scanBuffs = scans + 1, 0
     for id, path in pairs(player) do
+        scanBuffs = scanBuffs + 1
         glider = glider or gliderName(id, path) or nil
     end
     if glider ~= Tracker.glider then

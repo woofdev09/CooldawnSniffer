@@ -11,7 +11,7 @@ local CooldawnSniffer = {
     name = "CooldawnSniffer",
     author = "Woof",
     desc = "Put mount and glider cooldown icons anywhere on screen",
-    version = "1.8.0",
+    version = "1.8.1",
 }
 
 local SCAN_MS = 100

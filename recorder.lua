@@ -29,7 +29,7 @@ local lines = {}
 local startedAt, saveAcc, dirty = 0, 0, false
 local last = {}
 local mount, playerName, petId
-local glider, spot, spotAt, modifiers
+local glider, spot, spotAt, modifiers, stateAt
 
 local function now()
     return tonumber(api.Time:GetUiMsec()) or 0
@@ -104,9 +104,18 @@ local function onEvent(event, ...)
 end
 
 -- Some glider skills leave no buff; a jump in speed may still show.
+-- Finds the glider without the tracker, so that this still works if that fails.
 local function pollGlide()
-    if Tracker.glider ~= glider then
-        glider, spot, spotAt, modifiers = Tracker.glider, nil, nil, nil
+    local found = nil
+    for id, buff in pairs(last.player and last.player.buffs or {}) do
+        if string.find(tostring(buff.path), "icon_item_0343") then found = buffName(id) end
+    end
+    if not stateAt or now() - stateAt >= 1000 then
+        stateAt = now()
+        add("tracker: " .. text(Tracker.State()))
+    end
+    if found ~= glider then
+        glider, spot, spotAt, modifiers = found, nil, nil, nil
         add("GLIDER " .. text(glider))
         for slot = 1, glider and 30 or 0 do
             local info = ask(function() return api.Equipment:GetEquippedItemTooltipInfo(slot) end)
@@ -169,6 +178,9 @@ local function poll()
         for b, info in pairs(cur.buffs) do
             if not (was.buffs and was.buffs[b]) then
                 add(unit .. " +buff " .. b .. " " .. buffName(b) .. " | " .. flat(info))
+                if string.find(tostring(info.path), "icon_item_") then
+                    add("  tracker check: " .. text(Tracker.Explain(b, info.path)))
+                end
             end
         end
         for b in pairs(was.buffs or {}) do
@@ -180,7 +192,7 @@ end
 
 function Recorder.Start()
     if Recorder.on then return end
-    lines, last, mount, petId, glider = {}, {}, nil, nil, nil
+    lines, last, mount, petId, glider, stateAt = {}, {}, nil, nil, nil, nil
     startedAt, saveAcc = now(), 0
     playerName = ask(function() return api.Unit:UnitName("player") end)
     Recorder.on = true
