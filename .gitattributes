@@ -1,0 +1,3 @@
+# Dev-only files: left out of the GitHub release zip the addon manager installs
+.gitattributes export-ignore
+.gitignore export-ignore

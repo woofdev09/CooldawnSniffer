@@ -1,0 +1,59 @@
+# CooldawnSniffer
+
+Pick a mount ability, click a spot on screen, and its icon tracks the cooldown there.
+
+## Install
+
+**With the Classic Addon Manager:** search for *CooldawnSniffer* and install.
+
+**By hand:**
+1. Copy the `CooldawnSniffer` folder into `Documents/AAClassic/Addon/`
+2. Add the line `CooldawnSniffer` to `Addon/addons.txt`
+3. Restart the game. The folder name must stay exactly `CooldawnSniffer`.
+
+## Use
+
+1. Open it from the ESC menu ("Addon Options") or the addon manager gear.
+2. Pick a mount on the left, then one of its abilities. Press **Place on screen**.
+3. Click where you want it. Right-click or Cancel backs out.
+
+The outline is 42x42 screen pixels (one action bar square) at any UI scale. Icons sit slightly
+inside it, and clicks pass through them.
+
+**Sharing a square:** click inside a square you already use and the abilities share it, up to 4.
+They fill bottom right, bottom left, top right, top left in the order you placed them. The outline
+turns green when you are about to share, red when the square is full. The game does not tell addons
+where the action bar squares are, so line up the first one yourself; the rest snap to it.
+
+**New abilities:** just use them. Each skill files itself under the mount it was used on about a
+second later, marked "needs cooldown" or "needs name + cooldown" until you fill those in and press
+Save. **Change icon** cycles through icons for skills that come without one. **Hide ability** moves
+one to the "Hidden" group at the bottom of the mount list, where it can be restored.
+**Delete** (press twice) takes an ability off that mount's list; it comes back if you use it again, so
+hide the ones you never want to see.
+
+The grey text beside a name is the time left, or "used 12s ago" for abilities with no cooldown entered.
+
+The mount you have out is at the top in blue. An ability used on several mounts is listed under
+each.
+
+**How it knows:** the game does not tell addons about mount skills, so use is worked out from the
+skill's buff appearing (on the mount or on you) or, for skills with no buff, from the mount's mana
+dropping by that skill's cost. The countdown then runs for the seconds you entered. When two skills
+on a mount cost about the same, the icon starts about a second late, but with the right time left.
+
+Limits: a skill with no mana cost is not added by itself; two no-buff skills on one mount costing
+within about 8 mana of each other cannot be told apart, unless one of them charges a second time;
+and mana skills are tied to the mount's name, so renaming the mount means adding them again. Timers
+reset on reload.
+
+**Record** (top right) logs the raw signals to `CooldawnSniffer_record.lua` for troubleshooting.
+
+## Your data
+
+Your abilities, cooldowns and icon spots are saved in `CooldawnSniffer_settings.lua` in the Addon folder,
+with a backup in `CooldawnSniffer_settings_backup.lua`. Updating the addon does not touch them.
+
+## Licence
+
+MIT, see [LICENSE.txt](LICENSE.txt).
