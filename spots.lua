@@ -1,6 +1,7 @@
 local api = require("api")
 local UI = require("CooldawnSniffer/ui")
 local Tracker = require("CooldawnSniffer/tracker")
+local Store = require("CooldawnSniffer/store")
 
 -- The icons on screen, one small click-through window per placed ability.
 --
@@ -9,12 +10,13 @@ local Tracker = require("CooldawnSniffer/tracker")
 --
 -- The client gives addons no way to find the real action bar squares, so a
 -- slot is simply a square something was already placed on. Up to four
--- abilities share one: bottom right, bottom left, top right, top left.
+-- abilities share one, corners 1 to 4: bottom right, bottom left, top right, top
+-- left. They fill in that order; the player can rearrange them.
 
 local Spots = {}
 
 Spots.SIZE = 42
-Spots.MAX_PER_SLOT = 4
+Spots.MAX_PER_SLOT = Store.MAX_PER_SLOT
 
 local PAD = 3              -- between the slot's edge and the icons
 local GAP = 2              -- between icons sharing a slot
@@ -70,25 +72,11 @@ function Spots.SlotAt(abilities, px, py, exceptId)
     return x, y, count
 end
 
--- This ability's place in its slot, and how many share it.
-local function rank(abilities, index)
-    local me = abilities[index]
-    local place, total = 1, 0
-    for i, a in ipairs(abilities) do
-        if a.x == me.x and a.y == me.y then
-            total = total + 1
-            local s, mine = a.seq or 0, me.seq or 0
-            if s < mine or (s == mine and i < index) then place = place + 1 end
-        end
-    end
-    return place, total
-end
-
-local function layout(w, ability, place, total)
+local function layout(w, ability)
     local dx, dy, px = PAD, PAD, Spots.SIZE - 2 * PAD
-    w.small = total > 1
+    w.small = ability.corner ~= nil
     if w.small then
-        local corner = CORNERS[place] or CORNERS[Spots.MAX_PER_SLOT]
+        local corner = CORNERS[ability.corner]
         dx, dy, px = corner[1], corner[2], CELL
     end
     local size = UI.Px(px)
@@ -105,7 +93,7 @@ end
 -- reads as 1 and anchors resolve wrong while the game is still loading.
 function Spots.Sync(abilities)
     local wanted = {}
-    for i, a in ipairs(abilities) do
+    for _, a in ipairs(abilities) do
         if a.x and a.y then
             wanted[a.id] = true
             local w = widgets[a.id]
@@ -113,7 +101,7 @@ function Spots.Sync(abilities)
                 w = build(a)
                 widgets[a.id] = w
             end
-            layout(w, a, rank(abilities, i))
+            layout(w, a)
             if w.path ~= a.path then
                 w.path = a.path
                 pcall(function() F_SLOT.SetIconBackGround(w.icon, a.path) end)

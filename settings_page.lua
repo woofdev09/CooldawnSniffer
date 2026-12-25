@@ -7,7 +7,7 @@ local Spots = require("CooldawnSniffer/spots")
 local Recorder = require("CooldawnSniffer/recorder")
 
 -- Pick a mount, pick an ability, press "Place on screen", click a spot. Built on first open,
--- when UI scale is readable. Kept under 480 tall: at 170% UI scale a 1080p
+-- when UI scale is readable. Kept near 500 tall: at 170% UI scale a 1080p
 -- screen is only 635 units high.
 
 local Page = {}
@@ -23,10 +23,14 @@ local INFO_W, LIVE_W = 200, 100
 local NAME_W = RIGHT_W - 40 - INFO_W - LIVE_W
 local WIDTH = 12 + LEFT_W + 12 + RIGHT_W + 12
 local LIST_H = 30 + ROWS * ROW_H + 32
-local HEIGHT = 44 + LIST_H + 8 + 92 + 12
+local EDIT_H = 122
+local HEIGHT = 44 + LIST_H + 8 + EDIT_H + 12
+-- In reading order; the numbers are the corners in Spots.
+local CORNERS = { { 4, "Top left" }, { 3, "Top right" }, { 2, "Bottom left" }, { 1, "Bottom right" } }
 
 local wnd = nil
 local mountRows, rows = {}, {}
+local cornerLabel, cornerBtns = nil, {}
 local nameEdit, cdEdit, selLabel, placeBtn, removeBtn, hideBtn, deleteBtn, saveBtn
 local mountPager, pager, listTitle, emptyTip, preview, iconBtn
 local groups = {}          -- from Store.Groups
@@ -165,6 +169,12 @@ local function refresh()
     end
     placeBtn:Show(a ~= nil and not a.hidden)
     removeBtn:Show(a ~= nil and a.x ~= nil)
+    local corner = a and a.x and a.corner or nil
+    cornerLabel:Show(corner ~= nil)
+    for n, btn in pairs(cornerBtns) do
+        btn:Show(corner ~= nil)
+        btn:SetToggled(n == corner)
+    end
 end
 
 -- Placeholder names stay out of the box, so it is ready to type in.
@@ -278,7 +288,7 @@ local function build()
     emptyTip = UI.Text(list, "cdsniffer_tip", "Use this mount's skills and they show up here.", RIGHT_W - 16, 18)
     emptyTip:AddAnchor("TOPLEFT", list, 8, 34)
 
-    local edit = UI.SectionPanel(wnd, "cdsniffer_edit", "Selected ability", WIDTH - 24, 92)
+    local edit = UI.SectionPanel(wnd, "cdsniffer_edit", "Selected ability", WIDTH - 24, EDIT_H)
     edit:AddAnchor("TOPLEFT", wnd, 12, 44 + LIST_H + 8)
     selLabel = UI.Text(edit.header, "cdsniffer_sel", "", 560, 24)
     selLabel.style:SetAlign(ALIGN.RIGHT)
@@ -326,6 +336,13 @@ local function build()
         Store.NextIcon(a)
         Store.Save()
     end))
+    -- Only for abilities sharing a square. Taking a used corner swaps the two.
+    cornerLabel = UI.Text(edit, "cdsniffer_corner", "Corner of the square:", 150, 24)
+    cornerLabel:AddAnchor("TOPLEFT", edit, 12, 92)
+    for i, c in ipairs(CORNERS) do
+        cornerBtns[c[1]] = action("cdsniffer_corner" .. c[1], c[2], 168 + (i - 1) * 108, 92, 102,
+            withSelected(function(a) Store.SetCorner(a, c[1]) end))
+    end
     hideBtn = action("cdsniffer_hide", "Hide ability", 600, 62, 130, withSelected(function(a)
         Store.SetHidden(a, not a.hidden)
     end))
@@ -348,7 +365,7 @@ function Page.Show(show)
         if not ok then
             api.Log:Err("[CooldawnSniffer] settings window: " .. tostring(err))
             if wnd then wnd:Show(false) end
-            wnd, rows, mountRows = nil, {}, {}
+            wnd, rows, mountRows, cornerBtns = nil, {}, {}, {}
             return
         end
     end
@@ -398,7 +415,7 @@ function Page.Free()
     if wnd then
         wnd:Show(false)
         pcall(function() api.Interface:Free(wnd) end)
-        wnd, rows, mountRows, selected = nil, {}, {}, nil
+        wnd, rows, mountRows, cornerBtns, selected = nil, {}, {}, {}, nil
     end
 end
 

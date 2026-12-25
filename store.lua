@@ -14,6 +14,7 @@ local OLD_PATHS = { "CooldawnSniffer_settings.lua", "CooldawnSniffer_settings_ba
 local saveWarned = false
 
 Store.MAX_COOLDOWN = 86400
+Store.MAX_PER_SLOT = 4
 Store.DEFAULT_ICON = "game/ui/icon/icon_skill_buff274.dds"
 
 -- Lists saved by older versions are not read: those guessed names and cooldowns.
@@ -47,8 +48,9 @@ local ICONS = {
 -- Ids are strings: the client's serializer rounds 7-digit numbers.
 -- Each entry: { id, name, cooldown (seconds), path, x, y, seq, mounts }. x/y are the
 -- SLOT's top-left corner in SCREEN pixels; nil means it has not been placed.
--- Abilities with the same x/y share that slot, ordered by seq (placed first
--- comes first). mounts lists the names of the mounts it was used from.
+-- Abilities with the same x/y share that slot, each in its own corner (1 to 4, see
+-- Spots); corner is nil while alone there. New ones take the first free corner, in
+-- the order they were placed (seq). mounts lists the names of the mounts it was used from.
 -- costs lists { mount, cost, follow } in mount mana, follow being a second charge
 -- shortly after. An ability with mana = true is recognised by that cost, because it
 -- leaves no buff or not always. New skills are added by
@@ -123,14 +125,68 @@ function Store.Load()
                 hidden = a.hidden == true or nil,
                 path = clean(a.path or Store.DEFAULT_ICON),
                 x = x, y = y, seq = tonumber(a.seq) or 0,
+                corner = tonumber(a.corner),
             }
         end
     end
+    Store.Arrange()
     if moved then Store.Save() end
+end
+
+-- The abilities on the same slot as this one, itself included, first placed first.
+function Store.Sharing(ability)
+    local list = {}
+    if not ability.x then return list end
+    for i, a in ipairs(Store.abilities) do
+        if a.x == ability.x and a.y == ability.y then list[#list + 1] = { a = a, i = i } end
+    end
+    table.sort(list, function(l, r)
+        local ls, rs = l.a.seq or 0, r.a.seq or 0
+        if ls ~= rs then return ls < rs end
+        return l.i < r.i
+    end)
+    for i, entry in ipairs(list) do list[i] = entry.a end
+    return list
+end
+
+-- Give every ability sharing a slot a corner of its own, keeping those it has.
+function Store.Arrange()
+    for _, ability in ipairs(Store.abilities) do
+        local list = Store.Sharing(ability)
+        if #list < 2 then
+            ability.corner = nil
+        else
+            local taken = {}
+            for _, a in ipairs(list) do
+                local c = a.corner
+                if c and (c < 1 or c > Store.MAX_PER_SLOT or c ~= math.floor(c) or taken[c]) then
+                    c, a.corner = nil, nil
+                end
+                if c then taken[c] = true end
+            end
+            for _, a in ipairs(list) do
+                local c = 1
+                while not a.corner and c <= Store.MAX_PER_SLOT do
+                    if not taken[c] then a.corner, taken[c] = c, true end
+                    c = c + 1
+                end
+            end
+        end
+    end
+end
+
+-- Move an ability to another corner of its slot, swapping with the one there.
+function Store.SetCorner(ability, corner)
+    for _, a in ipairs(Store.Sharing(ability)) do
+        if a ~= ability and a.corner == corner then a.corner = ability.corner end
+    end
+    ability.corner = corner
+    Store.Save()
 end
 
 -- Backup first, so dying during either write leaves one good copy.
 function Store.Save()
+    Store.Arrange()
     for _, path in ipairs({ BACKUP, PATH }) do
         local ok, err = pcall(function()
             api.File:Write(path, { version = VERSION, abilities = Store.abilities })
@@ -262,6 +318,7 @@ function Store.Place(ability, x, y)
             if (a.seq or 0) > top then top = a.seq end
         end
         ability.x, ability.y, ability.seq = x, y, top + 1
+        ability.corner = nil
     end
     Store.Save()
 end

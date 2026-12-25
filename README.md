@@ -21,7 +21,8 @@ The outline is 42x42 screen pixels (one action bar square) at any UI scale. Icon
 inside it, and clicks pass through them.
 
 **Sharing a square:** click inside a square you already use and the abilities share it, up to 4.
-They fill bottom right, bottom left, top right, top left in the order you placed them. The outline
+They fill bottom right, bottom left, top right, top left in the order you placed them. To rearrange
+them, select one and pick a corner under its buttons; it swaps with the ability already there. The outline
 turns green when you are about to share, red when the square is full. The game does not tell addons
 where the action bar squares are, so line up the first one yourself; the rest snap to it.
 
