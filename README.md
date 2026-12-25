@@ -9,7 +9,7 @@ Pick a mount ability, click a spot on screen, and its icon tracks the cooldown t
 **By hand:**
 1. Copy the `CooldawnSniffer` folder into `Documents/AAClassic/Addon/`
 2. Add the line `CooldawnSniffer` to `Addon/addons.txt`
-3. Restart the game. The folder name must stay exactly `CooldawnSniffer`.
+3. Restart the game. The folder name must stay exactly `CooldawnSniffer`, and the `.data` folder inside it must be kept (the game can't create folders).
 
 ## Use
 
@@ -47,12 +47,16 @@ within about 8 mana of each other cannot be told apart, unless one of them charg
 and mana skills are tied to the mount's name, so renaming the mount means adding them again. Timers
 reset on reload.
 
-**Record** (top right) logs the raw signals to `CooldawnSniffer_record.lua` for troubleshooting.
+**Record** (top right) logs the raw signals to `.data/record.txt` for troubleshooting.
 
 ## Your data
 
-Your abilities, cooldowns and icon spots are saved in `CooldawnSniffer_settings.lua` in the Addon folder,
-with a backup in `CooldawnSniffer_settings_backup.lua`. Updating the addon does not touch them.
+Your abilities, cooldowns and icon spots are saved in `CooldawnSniffer/.data/settings.txt`, with a backup
+in `settings_backup.txt`. The addon manager keeps the `.data` folder when it updates the addon. If you
+update by hand, keep your `.data` folder.
+
+Settings from version 1.6.1, which were in the Addon folder itself, are copied over automatically the
+first time. The old `CooldawnSniffer_*.lua` files there can be deleted afterwards.
 
 ## Licence
 

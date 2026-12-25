@@ -1,13 +1,17 @@
 local api = require("api")
 
--- The ability list and where each icon sits. Kept in our own file pair at the
--- Addon root rather than the client's shared addon_settings, which is one blob
--- for every addon and can be lost whole if the game dies mid-write.
+-- The ability list and where each icon sits. Kept in our own file pair rather than
+-- the client's shared addon_settings, which is one blob for every addon and can be
+-- lost whole if the game dies mid-write. File:Write can't create folders, so .data
+-- ships with the addon; the addon manager keeps it when it updates.
 
 local Store = {}
 
-local PATH = "CooldawnSniffer_settings.lua"
-local BACKUP = "CooldawnSniffer_settings_backup.lua"
+local PATH = "CooldawnSniffer/.data/settings.txt"
+local BACKUP = "CooldawnSniffer/.data/settings_backup.txt"
+-- Where versions up to 1.6.1 kept them (Addon root). Copied over once, never changed.
+local OLD_PATHS = { "CooldawnSniffer_settings.lua", "CooldawnSniffer_settings_backup.lua" }
+local saveWarned = false
 
 Store.MAX_COOLDOWN = 86400
 Store.DEFAULT_ICON = "game/ui/icon/icon_skill_buff274.dds"
@@ -80,6 +84,11 @@ end
 function Store.Load()
     Store.abilities = {}
     local data = read(PATH) or read(BACKUP)
+    local moved = false
+    if not data then
+        data = read(OLD_PATHS[1]) or read(OLD_PATHS[2])
+        moved = data ~= nil
+    end
     if not data then return end
     for _, a in ipairs(data.abilities) do
         -- Version 2 could not tell some skills apart. Its placeholders that were never
@@ -117,6 +126,7 @@ function Store.Load()
             }
         end
     end
+    if moved then Store.Save() end
 end
 
 -- Backup first, so dying during either write leaves one good copy.
@@ -125,7 +135,11 @@ function Store.Save()
         local ok, err = pcall(function()
             api.File:Write(path, { version = VERSION, abilities = Store.abilities })
         end)
-        if not ok then api.Log:Err("[CooldawnSniffer] save: " .. tostring(err)) end
+        if not ok and not saveWarned then
+            saveWarned = true
+            api.Log:Err("[CooldawnSniffer] could not save to " .. path
+                .. " - is the CooldawnSniffer/.data folder missing? (" .. tostring(err) .. ")")
+        end
     end
 end
 

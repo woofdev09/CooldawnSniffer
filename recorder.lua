@@ -3,11 +3,11 @@ local UI = require("CooldawnSniffer/ui")
 
 -- Diagnostic recorder. While on, it writes down everything the client tells an
 -- addon that might give away a mount skill: mana and health changes, buffs
--- coming and going, cast and combat events. Saved to PATH in the Addon folder.
+-- coming and going, cast and combat events. Saved to PATH.
 
 local Recorder = {}
 
-local PATH = "CooldawnSniffer_record.lua"
+local PATH = "CooldawnSniffer/.data/record.txt"
 local SAVE_MS = 3000
 local MAX_LINES = 4000
 

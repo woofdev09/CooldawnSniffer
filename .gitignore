@@ -1,2 +1,5 @@
 # Your own settings and recordings: never commit them (the addon creates them in game)
+.data/settings.txt
+.data/settings_backup.txt
+.data/record.txt
 CooldawnSniffer_*.lua
